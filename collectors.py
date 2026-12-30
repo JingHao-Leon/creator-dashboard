@@ -13,7 +13,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(BASE_DIR, "data")
 BILI_COOKIE_FILE = os.path.join(DATA_DIR, "bili_cookie.txt")
 WB_URL = "http://127.0.0.1:10086/command"
-WB_SESSION = "creator-dashboard-main"
+WB_SESSION = "cd-main-" + str(int(time.time()))
 WB_SESSION_SEQ = 0
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
@@ -33,33 +33,58 @@ def _wb_raw(action, args, session, timeout):
         return json.loads(resp.read().decode("utf-8"))
 
 
-def wb(action, args=None, timeout=60):
+def _fresh_session():
     global WB_SESSION, WB_SESSION_SEQ
-    data = _wb_raw(action, args or {}, WB_SESSION, timeout)
-    if not data.get("ok"):
+    WB_SESSION_SEQ += 1
+    WB_SESSION = f"cd-sess-{int(time.time())}-{WB_SESSION_SEQ}"
+    return WB_SESSION
+
+
+def wb(action, args=None, timeout=60):
+    global WB_SESSION
+    try:
+        data = _wb_raw(action, args, WB_SESSION, timeout)
+        if data.get("ok"):
+            return data.get("data")
         err = json.dumps(data, ensure_ascii=False)
-        if "No tab with given id" in err:
-            for _ in range(3):
-                WB_SESSION_SEQ += 1
-                WB_SESSION = f"{WB_SESSION.rsplit('-v', 1)[0]}-v{WB_SESSION_SEQ}"
-                data = _wb_raw(action, args or {}, WB_SESSION, timeout)
-                if data.get("ok") or "No tab with given id" not in json.dumps(data):
-                    break
-        if not data.get("ok"):
-            raise RuntimeError(f"WebBridge {action} 失败: {json.dumps(data, ensure_ascii=False)[:300]}")
-    return data.get("data")
+        err_code = "wb_fail"
+    except urllib.error.HTTPError as e:
+        err = f"HTTP {e.code}"
+        err_code = e.code
+    except Exception as e:
+        raise RuntimeError(f"WebBridge {action} 网络错误: {e}")
+
+    # Recover from broken session (502 / stale tab binding) by switching to a fresh session and attaching tab if needed
+    if err_code in (502, 404) or "No tab with given id" in err:
+        last_err = err
+        for _ in range(2):
+            sess = _fresh_session()
+            args = dict(args or {})
+            tid = args.get("tabId")
+            if tid:
+                try:
+                    _wb_raw("attach_tab", {"tabId": tid}, sess, min(timeout, 15))
+                except Exception as ae:
+                    last_err = str(ae)
+                    if "No tab with given id" in str(ae):
+                        raise RuntimeError(f"标签页已关闭 (tabId={tid})")
+                    continue
+            try:
+                d2 = _wb_raw(action, args, sess, timeout)
+                if d2.get("ok"):
+                    return d2.get("data")
+                last_err = json.dumps(d2, ensure_ascii=False)
+            except Exception as e2:
+                last_err = str(e2)
+        raise RuntimeError(f"WebBridge {action} 失败: {last_err[:250]}")
+
+    raise RuntimeError(f"WebBridge {action} 失败: {err[:250]}")
 
 
 def wb_call_on_tab(tab_id, action, args=None, timeout=60):
     args = dict(args or {})
     args["tabId"] = tab_id
-    try:
-        return wb(action, args, timeout=timeout)
-    except Exception as e:
-        if "No tab with given id" in str(e):
-            raise
-        wb("attach_tab", {"tabId": tab_id}, timeout=15)
-        return wb(action, args, timeout=timeout)
+    return wb(action, args, timeout=timeout)
 
 
 def list_all_tabs():
@@ -313,7 +338,7 @@ def collect_bili(log=print):
         set_platform_state("bilibili", logged_in=False, status_msg=str(e), synced=False)
         return {"platform": "bilibili", "ok": False, "logged_in": False, "message": str(e)}
     except Exception as e:
-        set_platform_state("bilibili", logged_in=False, status_msg="同步失败: " + str(e), synced=False)
+        set_platform_state("bilibili", logged_in=None, status_msg="上次同步异常(已保留历史数据): " + str(e), synced=False)
         return {"platform": "bilibili", "ok": False, "logged_in": False, "message": str(e)}
 
 
@@ -521,8 +546,10 @@ def fetch_xhs_comments_via_pages(candidates, max_notes=8, log=print):
 def collect_xhs(max_pages=35, auto_fetch_comments=True, comment_notes_count=8, log=print):
     try:
         tid = ensure_xhs_creator_tab(log=log)
+        log("小红书标签页就绪 (tabId=%s)，开始读取用户信息..." % tid)
         # Check user info for login & nickname
         info = xhs_eval_fetch(tid, "/api/galaxy/user/info")
+        log("小红书用户信息读取完成，开始拉取笔记列表...")
         info_j = (info or {}).get("json") or {}
         user_data = info_j.get("data") or {}
         account_name = user_data.get("userName") or user_data.get("nickname") or user_data.get("user_name") or user_data.get("name") or ""
@@ -536,15 +563,21 @@ def collect_xhs(max_pages=35, auto_fetch_comments=True, comment_notes_count=8, l
             pages = list(range(batch_start, min(batch_start + 4, int(max_pages))))
             batch_js = f"""(async () => {{
               const out = [];
-              const sleep = ms => new Promise(r => setTimeout(r, ms));
               for (const p of {json.dumps(pages)}) {{
-                const path = '/api/galaxy/v2/creator/note/user/posted?tab=0&page=' + p;
-                const sig = window._webmsxyw(path, undefined);
-                const resp = await fetch(path, {{credentials: 'include', headers: {{'x-s': sig['X-s'], 'x-t': String(sig['X-t'])}}}});
-                let j = null;
-                try {{ j = await resp.json(); }} catch(e) {{}}
-                out.push({{page: p, status: resp.status, code: j ? j.code : null, msg: j ? (j.msg || j.message) : 'parse_error', data: j && j.code === 0 ? j.data : null}});
-                await sleep(250);
+                try {{
+                  const ctrl = new AbortController();
+                  const timer = setTimeout(() => ctrl.abort(), 8000);
+                  const path = '/api/galaxy/v2/creator/note/user/posted?tab=0&page=' + p;
+                  const sig = window._webmsxyw(path, undefined);
+                  const resp = await fetch(path, {{credentials: 'include', signal: ctrl.signal, headers: {{'x-s': sig['X-s'], 'x-t': String(sig['X-t'])}}}});
+                  const txt = await resp.text();
+                  clearTimeout(timer);
+                  let j = null;
+                  try {{ j = JSON.parse(txt); }} catch(e) {{}}
+                  out.push({{page: p, status: resp.status, code: j ? j.code : null, msg: j ? (j.msg || j.message) : 'parse_error', data: j && j.code === 0 ? j.data : null}});
+                }} catch (e) {{
+                  out.push({{page: p, status: 0, code: -999, msg: String(e), data: null}});
+                }}
               }}
               return out;
             }})()"""
@@ -641,7 +674,7 @@ def collect_xhs(max_pages=35, auto_fetch_comments=True, comment_notes_count=8, l
         log("小红书 " + msg)
         return {"platform": "xiaohongshu", "ok": True, "logged_in": True, "message": msg, "comment_summary": comment_summary}
     except Exception as e:
-        set_platform_state("xiaohongshu", logged_in=False, status_msg="同步失败: " + str(e)[:200], synced=False)
+        set_platform_state("xiaohongshu", logged_in=None, status_msg="上次同步异常(已保留历史数据): " + str(e)[:200], synced=False)
         return {"platform": "xiaohongshu", "ok": False, "logged_in": False, "message": str(e)}
 
 
@@ -784,7 +817,6 @@ def collect_douyin(log=print):
             time.sleep(5)
 
         works_js = """(async () => {
-          const sleep = ms => new Promise(r => setTimeout(r, ms));
           let cursor = 0, all = [], guard = 0, err = null;
           while (guard++ < 25) {
             const u = '/janus/douyin/creator/pc/work_list?status=0&count=20&max_cursor=' + cursor + '&scene=star_atlas&device_platform=android&creator_pc_work_manage_version=1&aid=1128';
@@ -798,7 +830,6 @@ def collect_douyin(log=print):
             all = all.concat(j.aweme_list);
             if (!j.has_more || !j.max_cursor) break;
             cursor = j.max_cursor;
-            await sleep(200);
           }
           const works = all.map(a => ({
             aweme_id: a.aweme_id,
@@ -864,7 +895,6 @@ def collect_douyin(log=print):
         for batch_start in range(0, min(len(with_c), 30), 5):
             batch = with_c[batch_start:batch_start + 5]
             c_js = f"""(async () => {{
-              const sleep = ms => new Promise(r => setTimeout(r, ms));
               const batch = {json.dumps([{"id": w["work_id"], "title": w["title"], "url": w["url"]} for w in batch])};
               const out = [];
               for (const w of batch) {{
@@ -896,7 +926,6 @@ def collect_douyin(log=print):
                   }}
                   if (j.has_more !== 1 || !cs.length) break;
                   cursor = j.cursor;
-                  await sleep(180);
                 }}
               }}
               return out;
@@ -930,5 +959,5 @@ def collect_douyin(log=print):
         log("抖音 " + msg)
         return {"platform": "douyin", "ok": True, "logged_in": True, "message": msg}
     except Exception as e:
-        set_platform_state("douyin", logged_in=False, status_msg="同步失败: " + str(e)[:200], synced=False)
+        set_platform_state("douyin", logged_in=None, status_msg="上次同步异常(已保留历史数据): " + str(e)[:200], synced=False)
         return {"platform": "douyin", "ok": False, "logged_in": False, "message": str(e)}

@@ -266,7 +266,7 @@ def set_platform_state(platform, account_name=None, logged_in=False, status_msg=
            VALUES(?,?,?,?,?,?,?)
            ON CONFLICT(platform) DO UPDATE SET
            account_name=COALESCE(excluded.account_name, platform_state.account_name),
-           logged_in=excluded.logged_in,
+           logged_in=COALESCE(excluded.logged_in, platform_state.logged_in),
            last_sync=excluded.last_sync,
            status_msg=excluded.status_msg,
            metrics_json=excluded.metrics_json,
@@ -274,7 +274,7 @@ def set_platform_state(platform, account_name=None, logged_in=False, status_msg=
         (
             platform,
             account_name if account_name is not None else (old["account_name"] if old else ""),
-            1 if logged_in else 0,
+            None if logged_in is None else (1 if logged_in else 0),
             ts if synced else (old["last_sync"] if old else None),
             status_msg,
             json.dumps(old_metrics, ensure_ascii=False),

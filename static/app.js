@@ -1,5 +1,6 @@
 const PLATFORM_NAMES = { bilibili: "B站", xiaohongshu: "小红书", douyin: "抖音" };
 const PAGE_SIZE = 15;
+const IS_READONLY = !!window.READONLY_BOARD;
 
 const state = {
   data: null,
@@ -68,8 +69,10 @@ async function apiPost(url, body) {
 }
 
 async function loadDashboard() {
-  const days = document.getElementById("chartDays").value || "30";
-  const data = await apiGet(`/api/dashboard?days=${days}`);
+  const daysRaw = document.getElementById("chartDays").value || "30";
+  const data = IS_READONLY
+    ? await apiGet(`./snapshot_${[7, 14, 30].includes(Number(daysRaw)) ? daysRaw : "30"}.json`)
+    : await apiGet(`/api/dashboard?days=${daysRaw}`);
   state.data = data;
   renderPlatformCards();
   renderChart();
@@ -217,6 +220,9 @@ function renderPlatformCards() {
     </div>
   `;
 
+  if (IS_READONLY) {
+    wrap.querySelectorAll("[data-sync],[data-login]").forEach((b) => { b.style.display = "none"; });
+  }
   wrap.querySelectorAll("[data-sync]").forEach((b) =>
     b.addEventListener("click", (e) => { e.stopPropagation(); startSync(b.getAttribute("data-sync")); })
   );
@@ -496,6 +502,7 @@ async function beginPollingStatus() {
 }
 
 async function refreshDataOnly() {
+  if (IS_READONLY) return loadDashboard();
   const days = document.getElementById("chartDays").value || "30";
   state.data = await apiGet(`/api/dashboard?days=${days}`);
   renderPlatformCards();
@@ -607,8 +614,20 @@ function initEvents() {
 }
 
 initEvents();
-loadDashboard().then(() => {
-  // Resume status banner if a sync is currently running
-  apiGet("/api/sync/status").then((st) => { if (st.running) { document.getElementById("syncBanner").classList.remove("hidden"); beginPollingStatus(); } });
-});
-setInterval(() => { if (!state.polling) refreshDataOnly().catch(() => {}); }, 30000);
+if (IS_READONLY) {
+  ["btnSyncAll", "btnManual", "btnSettings", "btnFetchMoreComments"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = "none";
+  });
+  const exp = document.querySelector('a[href="/api/export.csv"]');
+  if (exp) exp.style.display = "none";
+  const sub = document.querySelector(".brand p");
+  if (sub) sub.textContent = "抖音 · B站 · 小红书 — 公网只读数据看板（自动更新）";
+  loadDashboard();
+  setInterval(() => loadDashboard().catch(() => {}), 60000);
+} else {
+  loadDashboard().then(() => {
+    apiGet("/api/sync/status").then((st) => { if (st.running) { document.getElementById("syncBanner").classList.remove("hidden"); beginPollingStatus(); } });
+  });
+  setInterval(() => { if (!state.polling) refreshDataOnly().catch(() => {}); }, 30000);
+}

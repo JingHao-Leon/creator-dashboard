@@ -35,6 +35,19 @@ def slog(msg):
         sync_state["logs"] = sync_state["logs"][-200:]
 
 
+def trigger_async_publish():
+    if os.environ.get("DASHBOARD_AUTO_PUBLISH", "1") != "1":
+        return
+    def _run():
+        try:
+            import export_public
+            ok, msg = export_public.publish()
+            print(f"[{db.now_str()}] 公网快照发布: ok={ok} {msg}", flush=True)
+        except Exception as e:
+            print(f"[{db.now_str()}] 公网快照发布异常: {e}", flush=True)
+    threading.Thread(target=_run, daemon=True).start()
+
+
 def run_sync(platforms, fetch_comments=None, max_pages=None):
     if sync_lock.locked():
         return False
@@ -68,6 +81,7 @@ def run_sync(platforms, fetch_comments=None, max_pages=None):
             sync_state["running"] = False
             sync_state["finished_at"] = db.now_str()
             slog("本轮同步结束")
+            trigger_async_publish()
     return True
 
 
@@ -96,6 +110,7 @@ def run_fetch_more_xhs_comments(count=30):
         finally:
             sync_state["running"] = False
             sync_state["finished_at"] = db.now_str()
+            trigger_async_publish()
     return True
 
 
@@ -243,6 +258,9 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/login":
                 r = open_login_page(body.get("platform", "douyin"))
                 self._send_json(r)
+            elif path == "/api/publish":
+                trigger_async_publish()
+                self._send_json({"ok": True, "started": True})
             elif path == "/api/settings":
                 allowed = ["auto_sync_enabled", "auto_sync_time", "xhs_max_pages", "auto_fetch_comments", "comment_notes_count"]
                 updates = {k: body[k] for k in allowed if k in body}

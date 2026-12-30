@@ -13,3 +13,4 @@ __pycache__/
 *.zip
 screenshot_*.png
 .DS_Store
+public_dist/
