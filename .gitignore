@@ -1,0 +1,15 @@
+# Local runtime data (cookies, database, logs) - never commit
+data/
+*.db
+*.db-shm
+*.db-wal
+*cookie*.txt
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Local artifacts
+*.zip
+screenshot_*.png
+.DS_Store
