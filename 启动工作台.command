@@ -1,9 +1,10 @@
 #!/bin/bash
 cd "$(dirname "$0")"
-PORT=18765
-if lsof -iTCP:$PORT -sTCP:LISTEN >/dev/null 2>&1; then
-  open "http://127.0.0.1:$PORT"
-  exit 0
-fi
 export DASHBOARD_OPEN=1
-exec /usr/bin/python3 server.py
+export DASHBOARD_PORT="${DASHBOARD_PORT:-18765}"
+if command -v python3 >/dev/null 2>&1; then
+  exec python3 server.py
+else
+  echo "未找到 python3，请先安装 Python 3.9 或更高版本: https://www.python.org/downloads/"
+  read -r -p "按回车键退出..."
+fi

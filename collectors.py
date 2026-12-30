@@ -16,6 +16,7 @@ WB_URL = "http://127.0.0.1:10086/command"
 WB_SESSION = "cd-main-" + str(int(time.time()))
 WB_SESSION_SEQ = 0
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+NO_PROXY_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 class NeedLoginError(Exception):
@@ -29,7 +30,7 @@ def _wb_raw(action, args, session, timeout):
         data=json.dumps(payload).encode("utf-8"),
         headers={"Content-Type": "application/json"},
     )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
+    with NO_PROXY_OPENER.open(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
 
@@ -169,7 +170,7 @@ def get_bili_cookie():
 
 def bili_get(url, cookie, referer="https://member.bilibili.com/"):
     req = urllib.request.Request(url, headers={"Cookie": cookie or "", "User-Agent": UA, "Referer": referer})
-    with urllib.request.urlopen(req, timeout=25) as r:
+    with NO_PROXY_OPENER.open(req, timeout=25) as r:
         return json.loads(r.read().decode("utf-8"))
 
 

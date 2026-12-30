@@ -14,3 +14,4 @@ __pycache__/
 screenshot_*.png
 .DS_Store
 public_dist/
+publish_config.json

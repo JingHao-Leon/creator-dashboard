@@ -172,7 +172,7 @@ function renderPlatformCards() {
       </div>
       <div class="p-foot">
         <span>${fmtNum(wt.xiaohongshu?.works_count || 0)} 篇笔记 · 上次 ${shortTime(xs.last_sync)}</span>
-        <div class="btns"><button class="btn btn-xs btn-ghost" data-sync="xiaohongshu">同步小红书</button></div>
+        <div class="btns">${xs.logged_in ? "" : `<button class="btn btn-xs btn-outline" data-login="xiaohongshu">登录小红书</button>`}<button class="btn btn-xs btn-ghost" data-sync="xiaohongshu">同步小红书</button></div>
       </div>
     </div>
 
@@ -201,7 +201,7 @@ function renderPlatformCards() {
       </div>
       <div class="p-foot">
         <span title="B站今日新增由每日快照差值计算">*快照差值 · 上次 ${shortTime(bs.last_sync)}</span>
-        <div class="btns"><button class="btn btn-xs btn-ghost" data-sync="bilibili">同步B站</button></div>
+        <div class="btns">${bs.logged_in ? "" : `<button class="btn btn-xs btn-outline" data-login="bilibili">登录B站</button>`}<button class="btn btn-xs btn-ghost" data-sync="bilibili">同步B站</button></div>
       </div>
     </div>
 
@@ -608,6 +608,12 @@ function initEvents() {
   document.querySelectorAll("[data-close]").forEach((b) => {
     b.onclick = () => document.getElementById(b.getAttribute("data-close")).classList.add("hidden");
   });
+  document.getElementById("btnDoctor").addEventListener("click", () => {
+    document.getElementById("doctorModal").classList.remove("hidden");
+    loadDoctor();
+  });
+  document.getElementById("btnDoctorReload").addEventListener("click", loadDoctor);
+
   document.querySelectorAll(".modal-mask").forEach((m) => {
     m.addEventListener("click", (e) => { if (e.target === m) m.classList.add("hidden"); });
   });
@@ -615,7 +621,7 @@ function initEvents() {
 
 initEvents();
 if (IS_READONLY) {
-  ["btnSyncAll", "btnManual", "btnSettings", "btnFetchMoreComments"].forEach((id) => {
+  ["btnSyncAll", "btnManual", "btnSettings", "btnFetchMoreComments", "btnDoctor"].forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.style.display = "none";
   });
@@ -630,4 +636,43 @@ if (IS_READONLY) {
     apiGet("/api/sync/status").then((st) => { if (st.running) { document.getElementById("syncBanner").classList.remove("hidden"); beginPollingStatus(); } });
   });
   setInterval(() => { if (!state.polling) refreshDataOnly().catch(() => {}); }, 30000);
+}
+
+
+async function loadDoctor() {
+  const box = document.getElementById("doctorBody");
+  box.innerHTML = '<p class="muted">正在检测...</p>';
+  try {
+    const r = await apiGet("/api/doctor");
+    const wbOk = r.webbridge && r.webbridge.ok;
+    let html = `
+      <div style="border:1px solid #edf0f5;border-radius:10px;padding:12px 14px;">
+        <div style="font-weight:600;margin-bottom:4px;">${wbOk ? "✅" : "⚠️"} Kimi WebBridge 浏览器桥</div>
+        <div class="small muted">${esc((r.webbridge && r.webbridge.message) || "")}</div>
+      </div>
+      <p class="small muted">本工作台通过 WebBridge 读取你本机 Chrome 的登录态。请确保用同一个 Chrome 登录你自己的抖音 / 小红书 / B站账号。</p>`;
+    for (const p of ["douyin", "xiaohongshu", "bilibili"]) {
+      const info = (r.platforms && r.platforms[p]) || {};
+      const ok = info.cookie_logged_in || info.synced_logged_in;
+      html += `
+        <div style="border:1px solid #edf0f5;border-radius:10px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;">
+          <div>
+            <div style="font-weight:600;">${ok ? "✅" : "⭕"} ${esc(info.name || p)}</div>
+            <div class="small muted">${ok ? ("已检测到登录状态" + (info.account_name ? "（" + esc(info.account_name) + "）" : "")) : "未检测到登录 Cookie，请在 Chrome 扫码登录你的账号"}</div>
+          </div>
+          <button class="btn btn-xs ${ok ? "btn-ghost" : "btn-primary"}" data-doc-login="${p}">${ok ? "重新登录" : "去登录"}</button>
+        </div>`;
+    }
+    box.innerHTML = html;
+    box.querySelectorAll("[data-doc-login]").forEach((b) => {
+      b.onclick = async () => {
+        const p = b.getAttribute("data-doc-login");
+        await apiPost("/api/login", { platform: p });
+        toast("已在你的 Chrome 打开登录页，完成扫码登录后回来点「重新检测」");
+        setTimeout(loadDoctor, 5000);
+      };
+    });
+  } catch (e) {
+    box.innerHTML = '<p class="muted">检测失败：' + esc(String(e)) + '</p>';
+  }
 }

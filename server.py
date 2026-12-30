@@ -38,6 +38,9 @@ def slog(msg):
 def trigger_async_publish():
     if os.environ.get("DASHBOARD_AUTO_PUBLISH", "1") != "1":
         return
+    import export_public
+    if not export_public.is_remote_enabled():
+        return
     def _run():
         try:
             import export_public
@@ -158,6 +161,77 @@ def scheduler_loop():
         time.sleep(30)
 
 
+
+NO_PROXY_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def get_doctor_report():
+    import platform as py_platform
+    import urllib.error
+    report = {
+        "python_version": py_platform.python_version(),
+        "webbridge": {"ok": False, "extension_connected": False, "message": ""},
+        "platforms": {},
+    }
+    # 1. Check WebBridge status via direct connection (bypass proxy)
+    try:
+        with NO_PROXY_OPENER.open("http://127.0.0.1:10086/status", timeout=5) as r:
+            st = json.loads(r.read().decode("utf-8"))
+        ext = bool(st.get("extension_connected"))
+        report["webbridge"]["ok"] = bool(st.get("running")) and ext
+        report["webbridge"]["extension_connected"] = ext
+        report["webbridge"]["message"] = "WebBridge 运行中且浏览器扩展已连接" if report["webbridge"]["ok"] else "WebBridge 进程在运行，但 Chrome 扩展未连接（请打开 Chrome 并检查 Kimi WebBridge 扩展是否启用）"
+    except Exception as e:
+        report["webbridge"]["message"] = f"未连接到 Kimi WebBridge (127.0.0.1:10086)：{str(e)[:80]}。请确认已安装并启动 Kimi WebBridge 服务及 Chrome 扩展。"
+
+    # 2. Check login cookies in Chrome via CDP
+    cookie_flags = {"douyin": False, "xiaohongshu": False, "bilibili": False}
+    if report["webbridge"]["ok"]:
+        from collectors import find_tab, wb, wb_call_on_tab
+        tid = None
+        created = False
+        try:
+            # Try CDP on any existing page tab via attach-free session handling
+            tabs_r = wb("list_browser_tabs", {}, timeout=10)
+            for t in (tabs_r.get("tabs") or []):
+                if str(t.get("url", "")).startswith("http"):
+                    tid = t.get("tabId")
+                    break
+            if tid:
+                d = wb_call_on_tab(tid, "cdp", {"method": "Network.getAllCookies", "params": {}}, timeout=15)
+                cks = d.get("cookies") or []
+                names = set()
+                for c in cks:
+                    dom = c.get("domain") or ""
+                    nm = c.get("name") or ""
+                    if "bilibili.com" in dom and nm == "SESSDATA":
+                        cookie_flags["bilibili"] = True
+                    if "xiaohongshu.com" in dom and nm in ("web_session", "customer-sso-sid", "galaxy_creator_session_id"):
+                        cookie_flags["xiaohongshu"] = True
+                    if "douyin.com" in dom and nm in ("sessionid", "sessionid_ss"):
+                        cookie_flags["douyin"] = True
+        except Exception as e:
+            report["webbridge"]["message"] += f"（读取 Cookie 状态异常：{str(e)[:60]}）"
+
+    conn = db.get_conn()
+    names_map = {"douyin": "抖音创作者中心", "xiaohongshu": "小红书创作者中心", "bilibili": "B站创作中心"}
+    login_urls = {
+        "douyin": "https://creator.douyin.com/creator-micro/content/manage",
+        "xiaohongshu": "https://creator.xiaohongshu.com/",
+        "bilibili": "https://member.bilibili.com/platform/home",
+    }
+    for p in ("douyin", "xiaohongshu", "bilibili"):
+        row = conn.execute("SELECT logged_in, last_sync, account_name FROM platform_state WHERE platform=?", (p,)).fetchone()
+        report["platforms"][p] = {
+            "name": names_map[p],
+            "cookie_logged_in": cookie_flags[p],
+            "synced_logged_in": bool(row["logged_in"]) if row else False,
+            "account_name": row["account_name"] if row else "",
+            "last_sync": row["last_sync"] if row else None,
+            "login_url": login_urls[p],
+        }
+    return report
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass
@@ -191,6 +265,8 @@ class Handler(BaseHTTPRequestHandler):
                 platform = (qs.get("platform") or ["all"])[0]
                 data = db.get_dashboard(days=days, platform=platform)
                 self._send_json(data)
+            elif path == "/api/doctor":
+                self._send_json(get_doctor_report())
             elif path == "/api/sync/status":
                 self._send_json(sync_state)
             elif path == "/api/export.csv":
@@ -283,15 +359,43 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json({"ok": False, "message": str(e)}, status=500)
 
 
+def _probe_existing(port):
+    try:
+        with NO_PROXY_OPENER.open(f"http://{HOST}:{port}/api/dashboard?days=7", timeout=2) as r:
+            j = json.loads(r.read().decode("utf-8"))
+            return isinstance(j, dict) and "work_totals" in j
+    except Exception:
+        return False
+
+
+def _pick_port(preferred):
+    import socket
+    for p in range(preferred, preferred + 30):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                s.bind((HOST, p))
+                return p
+            except OSError:
+                continue
+    raise RuntimeError("未找到可用本地端口")
+
+
 def main():
     db.init_db()
+    if _probe_existing(PORT):
+        print(f"工作台服务已在运行: http://{HOST}:{PORT} ，直接为您打开页面", flush=True)
+        import webbrowser
+        webbrowser.open(f"http://{HOST}:{PORT}")
+        return
+    actual_port = _pick_port(PORT)
     t = threading.Thread(target=scheduler_loop, daemon=True)
     t.start()
-    server = ThreadingHTTPServer((HOST, PORT), Handler)
-    print(f"社媒数据工作台已启动: http://{HOST}:{PORT}", flush=True)
+    server = ThreadingHTTPServer((HOST, actual_port), Handler)
+    print(f"社媒数据工作台已启动: http://{HOST}:{actual_port}", flush=True)
     if os.environ.get("DASHBOARD_OPEN") == "1":
         import webbrowser
-        threading.Timer(1.0, lambda: webbrowser.open(f"http://{HOST}:{PORT}")).start()
+        threading.Timer(1.0, lambda: webbrowser.open(f"http://{HOST}:{actual_port}")).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:

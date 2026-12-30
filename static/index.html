@@ -16,6 +16,7 @@
       </div>
     </div>
     <div class="top-actions">
+      <button class="btn btn-ghost" id="btnDoctor">环境自检</button>
       <a class="btn btn-ghost" href="/api/export.csv" download>导出 CSV</a>
       <button class="btn btn-ghost" id="btnManual">手动补录</button>
       <button class="btn btn-ghost" id="btnSettings">设置</button>
@@ -213,6 +214,23 @@
       </div>
       <div class="modal-foot">
         <button class="btn btn-primary" id="btnSaveManual">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Doctor Modal -->
+  <div class="modal-mask hidden" id="doctorModal">
+    <div class="modal" style="max-width: 540px;">
+      <div class="modal-head">
+        <h3>环境与登录状态自检</h3>
+        <button class="close-btn" data-close="doctorModal">×</button>
+      </div>
+      <div class="modal-body" id="doctorBody">
+        <p class="muted">正在检测...</p>
+      </div>
+      <div class="modal-foot" style="display:flex; justify-content:space-between; align-items:center;">
+        <span class="muted small">登录完成后点「重新检测」，再回到首页点同步</span>
+        <button class="btn btn-outline" id="btnDoctorReload">重新检测</button>
       </div>
     </div>
   </div>

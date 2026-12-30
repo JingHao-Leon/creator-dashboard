@@ -9,22 +9,33 @@ import db
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, "static")
 DIST_DIR = os.path.join(BASE_DIR, "public_dist")
-
-REMOTE_HOST = "root@118.31.251.184"
-REMOTE_DIR = "/var/www/social-board"
-SSH_KEYS = [
-    os.path.expanduser("~/.ssh/kimi_aliyun_zehaowang"),
-    os.path.expanduser("~/.ssh/id_ed25519_aliyun"),
-]
+CONFIG_FILE = os.path.join(BASE_DIR, "publish_config.json")
 
 publish_lock = threading.Lock()
 
 
-def _ssh_key():
-    for k in SSH_KEYS:
-        if os.path.isfile(k):
-            return k
-    return None
+def load_publish_config():
+    cfg = {}
+    if os.path.isfile(CONFIG_FILE):
+        try:
+            with open(CONFIG_FILE, encoding="utf-8") as f:
+                cfg = json.load(f) or {}
+        except Exception:
+            cfg = {}
+    if os.environ.get("PUBLISH_REMOTE_HOST"):
+        cfg["enabled"] = True
+        cfg["remote_host"] = os.environ.get("PUBLISH_REMOTE_HOST")
+    if os.environ.get("PUBLISH_REMOTE_DIR"):
+        cfg["remote_dir"] = os.environ.get("PUBLISH_REMOTE_DIR")
+    if os.environ.get("PUBLISH_SSH_KEY"):
+        cfg["ssh_key"] = os.environ.get("PUBLISH_SSH_KEY")
+    return cfg
+
+
+def is_remote_enabled():
+    cfg = load_publish_config()
+    host = str(cfg.get("remote_host") or "")
+    return bool(cfg.get("enabled") and host and "你的服务器IP" not in host)
 
 
 def build_public_dist():
@@ -49,30 +60,40 @@ def build_public_dist():
 
 
 def publish():
+    cfg = load_publish_config()
+    if not is_remote_enabled():
+        build_public_dist()
+        return True, "已生成本地静态快照 public_dist/（未开启远程推送，已跳过上传）"
+
     if not publish_lock.acquire(blocking=False):
         return False, "发布任务正在运行中，已跳过本次并发请求"
     try:
-        key = _ssh_key()
-        if not key:
-            return False, "未找到本机服务器 SSH 密钥"
+        remote_host = cfg.get("remote_host")
+        remote_dir = cfg.get("remote_dir") or "/var/www/social-board"
+        ssh_key = os.path.expanduser(cfg.get("ssh_key") or "~/.ssh/id_ed25519")
         build_public_dist()
-        ssh_base = f"ssh -o BatchMode=yes -o ConnectTimeout=15 -i {key}"
+
+        opts = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=15"]
+        if ssh_key and os.path.isfile(ssh_key):
+            opts += ["-i", ssh_key]
+        ssh_base = "ssh " + " ".join(opts)
+
         subprocess.run(
-            ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-i", key, REMOTE_HOST, f"mkdir -p {REMOTE_DIR}"],
+            ["ssh"] + opts + [remote_host, f"mkdir -p {remote_dir}"],
             check=True, capture_output=True, text=True, timeout=30,
         )
         r = subprocess.run(
-            ["rsync", "-az", "--delete", "-e", ssh_base, DIST_DIR + "/", f"{REMOTE_HOST}:{REMOTE_DIR}/"],
+            ["rsync", "-az", "--delete", "-e", ssh_base, DIST_DIR + "/", f"{remote_host}:{remote_dir}/"],
             capture_output=True, text=True, timeout=60,
         )
         if r.returncode != 0:
             return False, f"rsync 失败: {r.stderr[:200]}"
         subprocess.run(
-            ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-i", key, REMOTE_HOST,
-             f"find {REMOTE_DIR} -type d -exec chmod 755 {{}} + && find {REMOTE_DIR} -type f -exec chmod 644 {{}} +"],
+            ["ssh"] + opts + [remote_host,
+             f"find {remote_dir} -type d -exec chmod 755 {{}} + && find {remote_dir} -type f -exec chmod 644 {{}} +"],
             check=True, capture_output=True, text=True, timeout=30,
         )
-        return True, f"已发布到 {REMOTE_HOST}:{REMOTE_DIR}"
+        return True, f"已发布到 {remote_host}:{remote_dir}"
     except Exception as e:
         return False, str(e)
     finally:

@@ -1,0 +1,6 @@
+{
+  "enabled": false,
+  "remote_host": "root@你的服务器IP",
+  "remote_dir": "/var/www/social-board",
+  "ssh_key": "~/.ssh/id_ed25519"
+}
