@@ -284,7 +284,7 @@ def set_platform_state(platform, account_name=None, logged_in=False, status_msg=
     conn.commit()
 
 
-def get_dashboard(days=30, platform="all", comment_limit=100, work_limit=200):
+def get_dashboard(days=30, platform="all", comment_limit=500, work_limit=1000):
     conn = get_conn()
     since = date_offset(-(int(days) - 1))
     platforms = ["douyin", "bilibili", "xiaohongshu"] if platform == "all" else [platform]
@@ -371,7 +371,7 @@ def get_dashboard(days=30, platform="all", comment_limit=100, work_limit=200):
             "SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN replied=0 AND is_author=0 THEN 1 ELSE 0 END),0) AS unreplied FROM comments WHERE platform=?",
             (p,),
         ).fetchone()
-        comment_stats[p] = {"total": row["total"], "unreplied": row["unreplied"]}
+        comment_stats[p] = {"total": row["total"], "unreplied": (row["unreplied"] if p == "xiaohongshu" else 0)}
 
     return {
         "now": now_str(),

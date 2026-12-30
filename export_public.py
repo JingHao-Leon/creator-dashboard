@@ -52,10 +52,9 @@ def build_public_dist():
     shutil.copyfile(os.path.join(STATIC_DIR, "style.css"), os.path.join(DIST_DIR, "style.css"))
     shutil.copyfile(os.path.join(STATIC_DIR, "app.js"), os.path.join(DIST_DIR, "app.js"))
 
-    for days in (7, 14, 30):
-        data = db.get_dashboard(days=days)
-        with open(os.path.join(DIST_DIR, f"snapshot_{days}.json"), "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False)
+    data = db.get_dashboard(days=60)
+    with open(os.path.join(DIST_DIR, "snapshot.json"), "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False)
     return DIST_DIR
 
 

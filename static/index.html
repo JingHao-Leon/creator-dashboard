@@ -7,146 +7,242 @@
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <div class="brand-mark">数</div>
-      <div>
-        <h1>社媒数据工作台</h1>
-        <p>抖音 · B站 · 小红书 — 每日点赞与评论一览</p>
-      </div>
-    </div>
-    <div class="top-actions">
-      <button class="btn btn-ghost" id="btnDoctor">环境自检</button>
-      <a class="btn btn-ghost" href="/api/export.csv" download>导出 CSV</a>
-      <button class="btn btn-ghost" id="btnManual">手动补录</button>
-      <button class="btn btn-ghost" id="btnSettings">设置</button>
-      <button class="btn btn-primary" id="btnSyncAll">
-        <span class="btn-spin" id="syncSpinner"></span>
-        <span id="btnSyncAllText">一键同步全部</span>
-      </button>
-    </div>
-  </header>
-
-  <div class="sync-banner hidden" id="syncBanner">
-    <div class="sync-banner-main">
-      <span class="pulse-dot"></span>
-      <span id="syncBannerText">正在同步...</span>
-      <button class="btn btn-xs btn-ghost" id="btnToggleLogs">查看日志</button>
-    </div>
-    <pre class="sync-logs hidden" id="syncLogs"></pre>
-  </div>
-
-  <main class="container">
-    <section class="platform-grid" id="platformCards"></section>
-
-    <section class="card chart-card">
-      <div class="card-head wrap-head">
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-logo">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V10M10 19V4M16 19v-6M22 19H2"/></svg>
+        </div>
         <div>
-          <h2>每日点赞与评论趋势</h2>
-          <p class="muted small" id="chartSubtitle">数据来自官方每日统计与本地每日快照</p>
-        </div>
-        <div class="chart-controls">
-          <div class="seg" id="chartPlatformSeg">
-            <button data-val="all" class="active">合计</button>
-            <button data-val="xiaohongshu">小红书</button>
-            <button data-val="bilibili">B站</button>
-            <button data-val="douyin">抖音</button>
-          </div>
-          <div class="seg" id="chartMetricSeg">
-            <button data-val="both" class="active">点赞+评论</button>
-            <button data-val="like">点赞</button>
-            <button data-val="comment">评论</button>
-          </div>
-          <select id="chartDays" class="select">
-            <option value="7">近 7 天</option>
-            <option value="14">近 14 天</option>
-            <option value="30" selected>近 30 天</option>
-          </select>
+          <div class="brand-title">社媒数据工作台</div>
+          <div class="brand-sub">Creator Analytics</div>
         </div>
       </div>
-      <div class="legend">
-        <span class="legend-item"><i class="dot dot-like"></i>新增点赞</span>
-        <span class="legend-item"><i class="dot dot-comment"></i>新增评论</span>
-      </div>
-      <div class="chart-wrap" id="chartWrap">
-        <svg id="trendChart" viewBox="0 0 1000 300" preserveAspectRatio="none"></svg>
-        <div class="chart-tooltip hidden" id="chartTooltip"></div>
-      </div>
-    </section>
 
-    <section class="two-col">
-      <div class="card">
-        <div class="card-head wrap-head">
+      <nav class="nav-menu">
+        <button class="nav-item active" data-view="overview">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+          <span>数据总览</span>
+        </button>
+        <button class="nav-item" data-view="works">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3V9z"/></svg>
+          <span>作品表现</span>
+          <span class="nav-count" id="navWorksCount"></span>
+        </button>
+        <button class="nav-item" data-view="comments">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-8 8H5l-2 2V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8z"/></svg>
+          <span>评论中心</span>
+          <span class="nav-badge hidden" id="navUnrepliedBadge"></span>
+        </button>
+        <button class="nav-item" data-view="accounts">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a7 7 0 0 1 14 0v1"/></svg>
+          <span>平台账号</span>
+        </button>
+      </nav>
+
+      <div class="side-section">
+        <div class="side-label">已接入账号</div>
+        <div id="sideAccounts" class="side-accounts"></div>
+      </div>
+
+      <div class="side-footer">
+        <button class="theme-btn" id="btnThemeSide">
+          <span id="themeIconSide"></span>
+          <span id="themeTextSide">深色模式</span>
+        </button>
+        <div class="side-updated muted small" id="sideUpdated"></div>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <div class="top-progress hidden" id="topProgress"></div>
+      <header class="topbar">
+        <div class="top-left">
+          <div class="mobile-menu-btn" id="btnMobileMenu">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+          </div>
           <div>
-            <h2>作品表现榜</h2>
-            <p class="muted small" id="worksSummary"></p>
+            <h1 id="viewTitle">数据总览</h1>
+            <p id="viewDesc" class="muted small">跨平台社媒互动表现与每日趋势</p>
           </div>
         </div>
-        <div class="filter-bar">
-          <div class="seg seg-sm" id="workPlatformSeg">
-            <button data-val="all" class="active">全部</button>
-            <button data-val="xiaohongshu">小红书</button>
-            <button data-val="bilibili">B站</button>
-            <button data-val="douyin">抖音</button>
-          </div>
-          <select id="workSort" class="select">
-            <option value="new">最新发布</option>
-            <option value="likes">点赞最高</option>
-            <option value="comments">评论最多</option>
-            <option value="views">播放/浏览最高</option>
-          </select>
-          <input type="search" id="workSearch" class="input" placeholder="搜索作品标题..." />
-        </div>
-        <div class="table-wrap">
-          <table class="works-table">
-            <thead>
-              <tr>
-                <th>作品</th>
-                <th class="num">点赞</th>
-                <th class="num">评论</th>
-                <th class="num hide-sm">收藏/播放</th>
-              </tr>
-            </thead>
-            <tbody id="worksTbody"></tbody>
-          </table>
-        </div>
-        <div class="pager" id="worksPager"></div>
-      </div>
 
-      <div class="card">
-        <div class="card-head wrap-head">
-          <div>
-            <h2>最新评论流</h2>
-            <p class="muted small" id="commentSummary"></p>
+        <div class="top-right">
+          <div class="overview-filters" id="overviewFilters">
+            <div class="seg seg-sm" id="globalPlatformSeg">
+              <button data-val="all" class="active">全部平台</button>
+              <button data-val="xiaohongshu">小红书</button>
+              <button data-val="bilibili">B站</button>
+              <button data-val="douyin">抖音</button>
+            </div>
+            <select id="globalDays" class="select">
+              <option value="7">近 7 天</option>
+              <option value="14">近 14 天</option>
+              <option value="30" selected>近 30 天</option>
+            </select>
           </div>
-          <button class="btn btn-xs btn-outline" id="btnFetchMoreComments" title="抓取更多小红书笔记的评论正文">补抓更多评论</button>
-        </div>
-        <div class="filter-bar">
-          <div class="seg seg-sm" id="commentPlatformSeg">
-            <button data-val="all" class="active">全部</button>
-            <button data-val="xiaohongshu">小红书</button>
-            <button data-val="bilibili">B站</button>
-            <button data-val="douyin">抖音</button>
-          </div>
-          <label class="checkbox-label">
-            <input type="checkbox" id="onlyUnreplied" /> 仅看未回复
-          </label>
-        </div>
-        <div class="comment-list" id="commentList"></div>
-      </div>
-    </section>
 
-    <details class="card help-card">
-      <summary>使用说明与数据口径说明（点击展开）</summary>
-      <div class="help-body">
-        <p><strong>每天怎么用：</strong>双击项目文件夹里的 <code>启动工作台.command</code>（或在终端运行 <code>python3 server.py</code>），浏览器打开 <code>http://127.0.0.1:18765</code> 即可查看。点右上角「一键同步全部」拉取最新数据。</p>
-        <p><strong>抖音：</strong>需要你在 Chrome 里扫码登录「抖音创作者中心」。首次使用点抖音卡片上的「打开抖音扫码登录」，扫码完成后回到本页面点同步。若登录后作品或评论解析不完整，可把「查看日志」截图发给我微调。</p>
-        <p><strong>小红书：</strong>作品列表、近 7 天 / 近 30 天及每日点赞评论趋势来自创作者中心官方数据（不含今天，官方数据更新到昨天）；「昨日点赞 / 昨日评论」就是昨天真实的新增数据。评论正文来自笔记页面实际加载的评论，每次默认抓取近期和热门有评论的笔记，点「补抓更多评论」可拉取更多。</p>
-        <p><strong>B站：</strong>累计点赞/评论为全部公开稿件求和；近 30 天数据来自创作中心概览（官方每天 12 点更新，截至昨天）。「今日新增」由本地每日总赞/总评快照差值计算，第一次同步建立基线后，之后每天会自动记录新增。</p>
-        <p><strong>自动同步：</strong>在「设置」里开启定时自动同步（默认每天 09:00）。需要当时电脑开机、Chrome 正在运行、本服务在运行；WebBridge 浏览器扩展需保持连接。手动补录的数据会覆盖对应平台对应日期的每日趋势值。</p>
-      </div>
-    </details>
-  </main>
+          <button class="btn btn-ghost btn-sq" id="btnThemeTop" title="切换深浅色主题"></button>
+          <button class="btn btn-ghost hide-md" id="btnDoctor">环境自检</button>
+          <button class="btn btn-ghost" id="btnSettings">设置</button>
+          <button class="btn btn-primary" id="btnSyncAll">
+            <span class="btn-spin" id="syncSpinner"></span>
+            <span id="btnSyncAllText">一键同步</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="content">
+        <div class="sync-banner hidden" id="syncBanner">
+          <div class="sync-banner-main">
+            <span class="pulse-dot"></span>
+            <span id="syncBannerText">正在同步...</span>
+            <button class="btn btn-xs btn-ghost" id="btnToggleLogs">查看日志</button>
+          </div>
+          <pre class="sync-logs hidden" id="syncLogs"></pre>
+        </div>
+
+        <!-- ========== VIEW 1: OVERVIEW ========== -->
+        <section class="view-section" id="view-overview">
+          <div class="kpi-grid" id="kpiGrid"></div>
+
+          <div class="card chart-card">
+            <div class="card-head wrap-head">
+              <div>
+                <h2 id="chartTitle">互动趋势</h2>
+                <p class="muted small">点击图例可显示/隐藏对应指标，悬停查看每日各平台明细</p>
+              </div>
+              <div class="chart-controls">
+                <div class="seg seg-sm" id="chartMetricSeg">
+                  <button data-val="both" class="active">点赞 + 评论</button>
+                  <button data-val="like">点赞</button>
+                  <button data-val="comment">评论</button>
+                </div>
+                <div class="seg seg-sm" id="chartTypeSeg">
+                  <button data-val="line" class="active">折线图</button>
+                  <button data-val="bar">柱状图</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="legend-bar" id="legendBar">
+              <button class="legend-chip active" data-metric="like"><i class="dot dot-like"></i>新增点赞</button>
+              <button class="legend-chip active" data-metric="comment"><i class="dot dot-comment"></i>新增评论</button>
+            </div>
+
+            <div class="chart-wrap" id="chartWrap">
+              <svg id="trendChart" viewBox="0 0 1000 300" preserveAspectRatio="none"></svg>
+              <div class="chart-tooltip hidden" id="chartTooltip"></div>
+            </div>
+
+            <div class="share-block">
+              <div class="share-title muted small" id="shareTitle">周期新增点赞平台贡献占比</div>
+              <div class="share-bar" id="shareBar"></div>
+              <div class="share-legend" id="shareLegend"></div>
+            </div>
+          </div>
+
+          <div class="section-head-row">
+            <h2>分平台表现</h2>
+            <span class="muted small">点击卡片上的「作品」或「评论」可直达对应明细</span>
+          </div>
+          <div class="platform-grid" id="platformCards"></div>
+        </section>
+
+        <!-- ========== VIEW 2: WORKS ========== -->
+        <section class="view-section hidden" id="view-works">
+          <div class="card">
+            <div class="toolbar">
+              <div class="seg seg-sm" id="workPlatformSeg">
+                <button data-val="all" class="active">全部</button>
+                <button data-val="xiaohongshu">小红书</button>
+                <button data-val="bilibili">B站</button>
+                <button data-val="douyin">抖音</button>
+              </div>
+              <select id="workSort" class="select">
+                <option value="new">最新发布</option>
+                <option value="likes">点赞最高</option>
+                <option value="comments">评论最多</option>
+                <option value="views">播放/浏览最高</option>
+                <option value="collects">收藏最高</option>
+              </select>
+              <input type="search" id="workSearch" class="input search-input" placeholder="搜索作品标题..." />
+              <div class="toolbar-right">
+                <button class="btn btn-xs btn-ghost" id="btnManual">手动补录</button>
+                <a class="btn btn-xs btn-ghost" href="/api/export.csv" download id="btnExportCsv">导出 CSV</a>
+                <div class="seg seg-sm" id="workModeSeg">
+                  <button data-val="table" class="active">表格</button>
+                  <button data-val="grid">封面卡片</button>
+                </div>
+              </div>
+            </div>
+            <div class="result-meta muted small" id="worksSummary"></div>
+
+            <div id="worksTableContainer" class="table-wrap">
+              <table class="works-table" id="worksTable">
+                <thead>
+                  <tr>
+                    <th>作品</th>
+                    <th class="num sortable" data-sort="likes">点赞 <span class="sort-arrow" id="arrow-likes"></span></th>
+                    <th class="num sortable" data-sort="comments">评论 <span class="sort-arrow" id="arrow-comments"></span></th>
+                    <th class="num sortable hide-sm" data-sort="collects">收藏 <span class="sort-arrow" id="arrow-collects"></span></th>
+                    <th class="num hide-sm">操作</th>
+                  </tr>
+                </thead>
+                <tbody id="worksTbody"></tbody>
+              </table>
+            </div>
+            <div id="worksGridContainer" class="works-grid hidden"></div>
+            <div class="pager" id="worksPager"></div>
+          </div>
+        </section>
+
+        <!-- ========== VIEW 3: COMMENTS ========== -->
+        <section class="view-section hidden" id="view-comments">
+          <div class="card">
+            <div class="toolbar wrap">
+              <div class="seg seg-sm" id="commentPlatformSeg">
+                <button data-val="all" class="active">全部平台</button>
+                <button data-val="xiaohongshu">小红书</button>
+                <button data-val="bilibili">B站</button>
+                <button data-val="douyin">抖音</button>
+              </div>
+              <div class="seg seg-sm" id="commentStatusSeg">
+                <button data-val="all" class="active">全部状态</button>
+                <button data-val="unreplied">未回复</button>
+                <button data-val="replied">已回复/本人</button>
+              </div>
+              <input type="search" id="commentSearch" class="input search-input" placeholder="搜索评论内容或作品名（点击作品名可自动过滤）" />
+              <div class="toolbar-right">
+                <select id="commentSort" class="select">
+                  <option value="time">最新优先</option>
+                  <option value="likes">评论获赞最高</option>
+                </select>
+                <button class="btn btn-xs btn-outline" id="btnFetchMoreComments">补抓更多评论</button>
+              </div>
+            </div>
+            <div class="result-meta muted small" id="commentSummary"></div>
+            <div class="comment-grid" id="commentList"></div>
+          </div>
+        </section>
+
+        <!-- ========== VIEW 4: ACCOUNTS ========== -->
+        <section class="view-section hidden" id="view-accounts">
+          <div class="account-grid" id="accountCards"></div>
+
+          <div class="card help-card">
+            <h3>使用说明与数据口径</h3>
+            <div class="help-body">
+              <p><strong>日常使用：</strong>双击启动脚本（macOS 为 <code>启动工作台.command</code>，Windows 为 <code>start.bat</code>），打开本地地址后点「一键同步」。每个平台数据保存在你本机，互不串号。</p>
+              <p><strong>小红书：</strong>昨日与近 7 / 30 日数据及每日趋势为官方创作者中心统计（截至昨天）；累计赞评为收录笔记求和。评论正文自动抓取部分近期和热门笔记，点评论中心的「补抓更多评论」可扩充。</p>
+              <p><strong>B站：</strong>累计赞评为全部公开稿件求和，近 30 天为官方概览数据（每日 12 点更新）。「今日新增」自建立快照基线后按日差值计算。</p>
+              <p><strong>抖音：</strong>作品点赞/评论来自创作者中心接口（评论数含楼中楼回复总数，正文列表收录主评论及附带回复）。每日新增在首次建立快照基线后逐日计算。</p>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
 
   <!-- Settings Modal -->
   <div class="modal-mask hidden" id="settingsModal">
@@ -156,26 +252,11 @@
         <button class="close-btn" data-close="settingsModal">×</button>
       </div>
       <div class="modal-body">
-        <label class="form-row">
-          <span>开启每日定时自动同步</span>
-          <input type="checkbox" id="setAutoSync" />
-        </label>
-        <label class="form-row">
-          <span>自动同步时间</span>
-          <input type="time" id="setAutoTime" class="input" />
-        </label>
-        <label class="form-row">
-          <span>小红书最多拉取页数（每页约12篇）</span>
-          <input type="number" id="setXhsPages" min="1" max="100" class="input" />
-        </label>
-        <label class="form-row">
-          <span>同步时自动抓取评论正文</span>
-          <input type="checkbox" id="setAutoFetchC" />
-        </label>
-        <label class="form-row">
-          <span>每次抓取评论的笔记篇数</span>
-          <input type="number" id="setCommentCount" min="1" max="40" class="input" />
-        </label>
+        <label class="form-row"><span>开启每日定时自动同步</span><input type="checkbox" id="setAutoSync" /></label>
+        <label class="form-row"><span>自动同步时间</span><input type="time" id="setAutoTime" class="input" /></label>
+        <label class="form-row"><span>小红书最多拉取页数（每页约12篇）</span><input type="number" id="setXhsPages" min="1" max="100" class="input" /></label>
+        <label class="form-row"><span>同步时自动抓取评论正文</span><input type="checkbox" id="setAutoFetchC" /></label>
+        <label class="form-row"><span>每次抓取评论的笔记篇数</span><input type="number" id="setCommentCount" min="1" max="40" class="input" /></label>
       </div>
       <div class="modal-foot">
         <button class="btn btn-primary" id="btnSaveSettings">保存设置</button>
@@ -183,7 +264,7 @@
     </div>
   </div>
 
-  <!-- Manual Entry Modal -->
+  <!-- Manual Modal -->
   <div class="modal-mask hidden" id="manualModal">
     <div class="modal">
       <div class="modal-head">
@@ -193,43 +274,26 @@
       <div class="modal-body">
         <label class="form-row">
           <span>平台</span>
-          <select id="manPlatform" class="select">
-            <option value="douyin">抖音</option>
-            <option value="bilibili">B站</option>
-            <option value="xiaohongshu">小红书</option>
-          </select>
+          <select id="manPlatform" class="select"><option value="douyin">抖音</option><option value="bilibili">B站</option><option value="xiaohongshu">小红书</option></select>
         </label>
-        <label class="form-row">
-          <span>日期</span>
-          <input type="date" id="manDate" class="input" />
-        </label>
-        <label class="form-row">
-          <span>新增点赞数</span>
-          <input type="number" id="manLikes" min="0" class="input" placeholder="留空则不修改" />
-        </label>
-        <label class="form-row">
-          <span>新增评论数</span>
-          <input type="number" id="manComments" min="0" class="input" placeholder="留空则不修改" />
-        </label>
+        <label class="form-row"><span>日期</span><input type="date" id="manDate" class="input" /></label>
+        <label class="form-row"><span>新增点赞数</span><input type="number" id="manLikes" min="0" class="input" placeholder="留空则不修改" /></label>
+        <label class="form-row"><span>新增评论数</span><input type="number" id="manComments" min="0" class="input" placeholder="留空则不修改" /></label>
       </div>
-      <div class="modal-foot">
-        <button class="btn btn-primary" id="btnSaveManual">保存</button>
-      </div>
+      <div class="modal-foot"><button class="btn btn-primary" id="btnSaveManual">保存</button></div>
     </div>
   </div>
 
   <!-- Doctor Modal -->
   <div class="modal-mask hidden" id="doctorModal">
-    <div class="modal" style="max-width: 540px;">
+    <div class="modal" style="max-width: 560px;">
       <div class="modal-head">
         <h3>环境与登录状态自检</h3>
         <button class="close-btn" data-close="doctorModal">×</button>
       </div>
-      <div class="modal-body" id="doctorBody">
-        <p class="muted">正在检测...</p>
-      </div>
-      <div class="modal-foot" style="display:flex; justify-content:space-between; align-items:center;">
-        <span class="muted small">登录完成后点「重新检测」，再回到首页点同步</span>
+      <div class="modal-body" id="doctorBody"><p class="muted">正在检测...</p></div>
+      <div class="modal-foot" style="display:flex;justify-content:space-between;align-items:center;">
+        <span class="muted small">登录完成后点「重新检测」</span>
         <button class="btn btn-outline" id="btnDoctorReload">重新检测</button>
       </div>
     </div>
